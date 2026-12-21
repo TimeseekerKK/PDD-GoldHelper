@@ -1,0 +1,51 @@
+拼多多金币任务助手 v1.1.3（versionCode 5）
+适配：拼多多 8.34.0 / LSPosed 2.2.2 / 仅作用域 com.xunmeng.pinduoduo 主进程
+
+v1.1.2 日志确认：
+- 看直播 view_live_direct 已成功：
+  LIVE_START 返回 mission_info/mission_unique_key=uid:view_live_direct:...
+  LIVE_DONE 后 current_achieve_times=1、available=false、reward_info.amount=3000，
+  金币余额随后增加 3000。
+- 看视频、商品视频(1000)、短剧、喝水、抽金币均继续正常。
+- 空闲等待时不会弹界面，不点击，不切页；后台不发请求。
+
+本版修复（基于 v1.1.2 日志）：
+
+1. 喝水视频 drink_view_video 未真正到账
+   - v1.1.2 已改用 /api/kathy-ms/node/operate，接口返回 success=true，
+     但 result.code=200000407，after_nodes 中 reached=true、acquired=false，
+     没有奖励，也没有余额增加。
+   - H5 实际流程依赖时间线：
+     a) /api/eric-online/timeline/change_activity 切到 drink_view_video；
+     b) 每 10 秒 /api/eric-online/timeline/report 上报观看时长；
+     c) 达到 count_down_ms 后调用 /api/kathy-ms/node/operate；
+     d) 最后切回 watch_video 时间线。
+   - 本版已按此实现；只有 result.code 为 1000000 或 200000403 才记为成功，
+     200000407 记为 DRINKVIDEO_NOT_READY 并在下一轮重试。
+   - 新增日志：DRINKVIDEO_TIMELINE、DRINKVIDEO_REPORT、
+     DRINKVIDEO_RESTORE、DRINKVIDEO_NOT_READY。
+
+2. 看直播重复执行保护
+   - live 任务领取成功后，面板仍会短暂返回该任务。
+   - 本版按 upper_limit 与 acquire/achieve 次数判断已完成，不再重复 start。
+
+3. 商品视频“未达到完成条件”
+   - 日志里 61 秒时首次 complete 返回 500000004，15 秒后重试成功。
+   - 本版把商品视频完成前的前台等待从 browse_seconds+1 秒改为 +5 秒，
+     减少一次无谓失败。
+
+4. 睡觉奖励
+   - v1.1.2 已修复 status=3 时 acquire 被 joined 挡住的问题，
+     但截至 11:31 睡觉批次为“18点后参与”，尚无法实测领取；
+     下次出现“可领取”时会自动调用 /api/victor/sleep/acquire。
+
+日志重点：
+LIVE_START、LIVE_START_RES、LIVE_OK、LIVE_FAIL、
+DRINKVIDEO_TIMELINE、DRINKVIDEO_REPORT、DRINKVIDEO_OK、DRINKVIDEO_NOT_READY、
+DRINKVIDEO_FAIL、DRINKVIDEO_RESTORE、SLEEP_STATE、SLEEP_ACQUIRE、
+GOODS_OK/GOODS_FAIL、DRAMA_OK、OPERATE_OK/FAIL、DRAW_OK/FAIL、BALANCE。
+
+说明：
+- 安装 v1.1.3 覆盖旧版，重启拼多多。
+- 仍需拼多多前台；保持前台 3～5 分钟测试。
+- 不跳页面、不点击、不扫描视图、不静音。

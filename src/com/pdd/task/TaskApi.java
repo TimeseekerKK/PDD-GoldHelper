@@ -22,6 +22,7 @@ final class TaskApi {
     private static final int C_LIVE = 4;
     private static final int C_DRINK = 5;
     private static final int C_DRINK_VIDEO = 6;
+    private static final int C_SIGN = 7;
 
     private static ClassLoader cl;
     private static volatile int newComerVersion = 2;
@@ -137,7 +138,7 @@ final class TaskApi {
         return v;
     }
 
-    private static long shanghaiDayStartMs() {
+    static long shanghaiDayStartMs() {
         Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"));
         cal.set(Calendar.HOUR_OF_DAY, 0);
         cal.set(Calendar.MINUTE, 0);
@@ -167,6 +168,63 @@ final class TaskApi {
         }
         if (v.isEmpty()) v = pickStr(root, keys);
         return v;
+    }
+
+    private static int timelineSeq;
+
+    private static JSONObject changeActivity(String from, String to,
+                                             String pageFrom, String pageId,
+                                             int tabId, int changeType) {
+        try {
+            long now = System.currentTimeMillis();
+            JSONObject req = new JSONObject();
+            req.put("page_from", pageFrom);
+            req.put("front_end_type", "h5");
+            req.put("page_id", pageId);
+            req.put("tab_id", tabId);
+            req.put("request_id", now + "_" + (++timelineSeq));
+            req.put("pet_id", 1);
+            req.put("change_type", changeType);
+            req.put("from", from == null ? "" : from);
+            req.put("to", to);
+            return post("TIMELINE_CHANGE_HTTP", TaskConfig.TIMELINE_CHANGE, req);
+        } catch (Throwable t) {
+            TaskLog.log("TIMELINE_CHANGE_ERR", String.valueOf(t));
+            return null;
+        }
+    }
+
+    static JSONObject enterDrinkTimeline() {
+        long now = System.currentTimeMillis();
+        return changeActivity("", "drink_view_video", "602366",
+                "39494_" + now + "_" + homeId().substring(0, 10), -1, 1);
+    }
+
+    static JSONObject restoreWatchTimeline() {
+        long now = System.currentTimeMillis();
+        return changeActivity("drink_view_video", "watch_video", "909",
+                "92009_" + now + "_" + homeId().substring(0, 10), 1, 0);
+    }
+
+    static JSONObject reportDrinkWatch(long ms) {
+        try {
+            long now = System.currentTimeMillis();
+            JSONObject req = new JSONObject();
+            req.put("page_from", "602366");
+            req.put("front_end_type", "h5");
+            req.put("page_id", "39494_" + now + "_" + homeId().substring(0, 10));
+            req.put("tab_id", -1);
+            req.put("request_id", now + "_" + (++timelineSeq));
+            req.put("effect_time", ms);
+            JSONObject acts = new JSONObject();
+            acts.put("drink_view_video", ms);
+            req.put("activities", acts);
+            req.put("pet_id", 1);
+            return post("TIMELINE_REPORT_HTTP", TaskConfig.TIMELINE_REPORT, req);
+        } catch (Throwable t) {
+            TaskLog.log("TIMELINE_REPORT_ERR", String.valueOf(t));
+            return null;
+        }
     }
 
     private static String postRaw(String url, JSONObject body) throws Throwable {
@@ -239,7 +297,8 @@ final class TaskApi {
             collectTasks(prompt, "", s, 0);
             TaskLog.log("PROMPT_TASKS", "len=" + String.valueOf(prompt).length()
                     + " " + state(s.goods) + " " + state(s.drama) + " "
-                    + state(s.live) + " " + state(s.drink) + " " + state(s.drinkVideo));
+                    + state(s.live) + " " + state(s.drink) + " " + state(s.drinkVideo)
+                    + " " + state(s.sign));
         }
 
         JSONObject detail = fetchGodDetail(feedHint);
@@ -249,11 +308,11 @@ final class TaskApi {
             TaskLog.log("DETAIL_TASKS", "len=" + detail.toString().length()
                     + " " + state(s.goods) + " " + state(s.drama) + " "
                     + state(s.live) + " " + state(s.drink)
-                    + " " + state(s.drinkVideo));
+                    + " " + state(s.drinkVideo) + " " + state(s.sign));
         }
 
         if (s.goods == null && s.drama == null && s.live == null
-                && s.drink == null && s.drinkVideo == null) {
+                && s.drink == null && s.drinkVideo == null && s.sign == null) {
             promptFallback(s);
         }
 
@@ -268,6 +327,7 @@ final class TaskApi {
                 + " live=" + state(s.live)
                 + " drink=" + state(s.drink)
                 + " dv=" + state(s.drinkVideo)
+                + " sign=" + state(s.sign)
                 + " sleep=" + sleepState(s.sleep));
         return s;
     }
@@ -538,6 +598,7 @@ final class TaskApi {
         else if ("drink_view_video".equals(mc)) cat = C_DRINK_VIDEO;
         else if ("video_view".equals(mc) || ac.contains("commerce_video")
                 || typeId == 7000253 || typeId == 41046) cat = C_GOODS;
+        else if ("active_sign_7days".equals(mc) || typeId == 41180) cat = C_SIGN;
         else if ("slide_watch_live".equals(mc) || typeId == 7000284 || typeId == 29000) cat = C_LIVE;
         else if (typeId == 7000322 || typeId == 41127) cat = C_DRAMA;
         if (cat == 0) return;
@@ -586,6 +647,12 @@ final class TaskApi {
                 if (m.missionCode.isEmpty()) m.missionCode = "drink_view_video";
                 s.drinkVideo = m;
                 break;
+            case C_SIGN:
+                if (typeId == 41180 && s.sign != null) break;
+                if (m.activityCode.isEmpty()) m.activityCode = "lucky_cat";
+                if (m.missionCode.isEmpty()) m.missionCode = "active_sign_7days";
+                s.sign = m;
+                break;
             default:
                 break;
         }
@@ -618,6 +685,7 @@ final class TaskApi {
         long l = pickLong(ext, "count_down_ms", "countDownMs");
         if (l != Long.MIN_VALUE && l > 0L) {
             m.hasCountDown = true;
+            m.countdownMs = l;
             m.countDownAtMs = epoch(l);
         }
     }
@@ -727,6 +795,7 @@ final class TaskApi {
         }
         if (l != Long.MIN_VALUE && l > 0L) {
             m.hasCountDown = true;
+            m.countdownMs = l;
             m.countDownAtMs = epoch(l);
         }
 
@@ -760,6 +829,10 @@ final class TaskApi {
         if (s.drinkVideo != null) {
             if (s.drinkVideo.activityCode.isEmpty()) s.drinkVideo.activityCode = "drink_view_video";
             if (s.drinkVideo.missionCode.isEmpty()) s.drinkVideo.missionCode = "drink_view_video";
+        }
+        if (s.sign != null) {
+            if (s.sign.activityCode.isEmpty()) s.sign.activityCode = "lucky_cat";
+            if (s.sign.missionCode.isEmpty()) s.sign.missionCode = "active_sign_7days";
         }
     }
 
@@ -985,6 +1058,27 @@ final class TaskApi {
             return post("DRAMA_CLAIM_HTTP", TaskConfig.OPERATE_V2, req);
         } catch (Throwable t) {
             TaskLog.log("DRAMA_ERR", String.valueOf(t));
+            return null;
+        }
+    }
+
+    static JSONObject claimActiveSignMission(RewardTasks.Mission m) {
+        try {
+            if (m == null) return null;
+            JSONObject req = new JSONObject();
+            req.put("page_from", "909");
+            req.put("front_end_type", "h5");
+            req.put("tab_id", 1);
+            req.put("activity_code",
+                    m.activityCode.isEmpty() ? "lucky_cat" : m.activityCode);
+            req.put("mission_code",
+                    m.missionCode.isEmpty() ? "active_sign_7days" : m.missionCode);
+            req.put("pet_id", 1);
+            req.put("request_ext", new JSONObject());
+            TaskLog.log("SIGN_REQ", req.toString());
+            return post("SIGN_HTTP", TaskConfig.OPERATE_V2, req);
+        } catch (Throwable t) {
+            TaskLog.log("SIGN_ERR", String.valueOf(t));
             return null;
         }
     }

@@ -24,6 +24,7 @@ final class RewardTasks {
         int perVideoSec = 5;
         int rewardType;
         long nextTimeMs;
+        long countdownMs;
         long countDownAtMs;
         boolean hasCountDown;
 
@@ -85,6 +86,7 @@ final class RewardTasks {
         Mission live;
         Mission drink;
         Mission drinkVideo;
+        Mission sign;
         final SleepInfo sleep = new SleepInfo();
 
         static Mission copy(Mission m) {
@@ -108,6 +110,7 @@ final class RewardTasks {
             c.perVideoSec = m.perVideoSec;
             c.rewardType = m.rewardType;
             c.nextTimeMs = m.nextTimeMs;
+            c.countdownMs = m.countdownMs;
             c.countDownAtMs = m.countDownAtMs;
             c.hasCountDown = m.hasCountDown;
             return c;

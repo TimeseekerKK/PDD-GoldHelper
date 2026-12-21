@@ -30,6 +30,10 @@ final class TaskConfig {
             "https://api.pinduoduo.com/api/mac/mission/complete";
     static final String KATHY_NODE_OPERATE =
             "https://api.pinduoduo.com/api/kathy-ms/node/operate";
+    static final String TIMELINE_CHANGE =
+            "https://api.pinduoduo.com/api/eric-online/timeline/change_activity";
+    static final String TIMELINE_REPORT =
+            "https://api.pinduoduo.com/api/eric-online/timeline/report";
     static final String WILLY_MISSION_LIST =
             "https://api.pinduoduo.com/api/willy/mission/list_v2";
     static final String SLEEP_JOIN =
@@ -49,4 +53,6 @@ final class TaskConfig {
     static final long BALANCE_REFRESH_MS = 30000L;
     static final long BACKOFF_MIN_MS = 5000L;
     static final long BACKOFF_MAX_MS = 300000L;
+    static final long SIGN_RETRY_MIN_MS = 300000L;
+    static final long SIGN_RETRY_MAX_MS = 1800000L;
 }

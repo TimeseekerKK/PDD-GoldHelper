@@ -52,6 +52,70 @@ final class TaskWorker {
         return Math.max(0, v);
     }
 
+    private static int amountOf(JSONObject o) {
+        if (o == null) return 0;
+        int v = TaskApi.intOf(o, "amount", Integer.MIN_VALUE);
+        if (v == Integer.MIN_VALUE) v = TaskApi.intOf(o, "count", Integer.MIN_VALUE);
+        if (v == Integer.MIN_VALUE) v = TaskApi.intOf(o, "reward_count", Integer.MIN_VALUE);
+        if (v == Integer.MIN_VALUE) v = TaskApi.intOf(o, "rewardCount", Integer.MIN_VALUE);
+        return Math.max(0, v == Integer.MIN_VALUE ? 0 : v);
+    }
+
+    /** rewardCount plus reward_info.amount / kathy resultReward.details. */
+    private static int taskReward(JSONObject resp) {
+        int v = rewardCount(resp);
+        if (v > 0) return v;
+        JSONObject result = resp == null ? null : resp.optJSONObject("result");
+        if (result != null) {
+            String[] keys = {"reward_info", "current_reward_info", "rewardInfo",
+                    "currentRewardInfo", "resultReward", "result_reward"};
+            for (String k : keys) {
+                JSONObject x = result.optJSONObject(k);
+                if (x == null) continue;
+                org.json.JSONArray details = null;
+                try {
+                    details = x.optJSONArray("details");
+                } catch (Throwable ignored) {
+                }
+                if (details != null && details.length() > 0) {
+                    JSONObject d = details.optJSONObject(0);
+                    if (d != null) {
+                        JSONObject para = d.optJSONObject("rewardPara");
+                        if (para == null) para = d.optJSONObject("reward_para");
+                        int n = amountOf(para);
+                        if (n > 0) return n;
+                    }
+                }
+                int n = amountOf(x);
+                if (n > 0) return n;
+            }
+        }
+        JSONObject rr = resp == null ? null : resp.optJSONObject("resultReward");
+        if (rr != null) {
+            JSONObject d = null;
+            try {
+                org.json.JSONArray details = rr.optJSONArray("details");
+                if (details != null && details.length() > 0) d = details.optJSONObject(0);
+            } catch (Throwable ignored) {
+            }
+            if (d != null) {
+                JSONObject para = d.optJSONObject("rewardPara");
+                if (para == null) para = d.optJSONObject("reward_para");
+                int n = amountOf(para);
+                if (n > 0) return n;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean kathyAcquired(JSONObject resp) {
+        if (!ok(resp)) return false;
+        JSONObject result = resp.optJSONObject("result");
+        if (result == null || !result.has("code")) return true;
+        int code = TaskApi.intOf(result, "code", -1);
+        return code == 1000000 || code == 200000403;
+    }
+
     private static int goodsFinishedReward(JSONObject vm) {
         if (vm == null) return 0;
         JSONObject r = vm.optJSONObject("finished_reward_info");
@@ -127,6 +191,8 @@ final class TaskWorker {
         long drinkBackoffAt = 0L;
         boolean drinkVideoArmed = false;
         long drinkVideoStartFg = 0L;
+        long drinkVideoNeedMs = 60000L;
+        int drinkVideoReportedMs = 0;
         long drinkVideoNextAt = 0L;
 
         // sleep state
@@ -136,6 +202,11 @@ final class TaskWorker {
         String sleepLastSubmitted = "";
         long sleepNextAt = 0L;
         long sleepAcquireBackoff = 0L;
+
+        // daily sign-in state
+        int signFail = 0;
+        long signNextAt = 0L;
+        long signDoneDayStart = 0L;
 
         while (true) {
             try {
@@ -262,7 +333,9 @@ final class TaskWorker {
                                         : TaskApi.intOf(vm, "browse_seconds",
                                         TaskApi.intOf(vm, "browseSeconds", g.browseSeconds));
                                 if (browse <= 0) browse = 60;
-                                goodsDoneFg = fgMs + browse * 1000L + 1000L;
+                                // 服务端在 60 秒边界上偶尔仍判“未达到完成条件”，
+                                // 多留 5 秒再 complete，避免一次无谓失败。
+                                goodsDoneFg = fgMs + browse * 1000L + 5000L;
                                 goodsActive = true;
                                 goodsFail = 0;
                                 if (vm != null) {
@@ -329,10 +402,13 @@ final class TaskWorker {
                 //    slide_watch_live 才走 operate_v2 分段上报。
                 if (snap.live != null) {
                     RewardTasks.Mission l = snap.live;
-                    boolean eligible = !"DONE".equals(l.status)
-                            && !l.activityCode.isEmpty() && !l.missionCode.isEmpty();
                     boolean direct = "view_live_direct".equals(l.missionCode)
                             || "lucky_cat_mac".equals(l.activityCode);
+                    boolean directUnder = l.upperLimit <= 0
+                            || Math.max(l.acquireTimes, l.achieveTimes) < l.upperLimit;
+                    boolean eligible = !"DONE".equals(l.status)
+                            && !l.activityCode.isEmpty() && !l.missionCode.isEmpty()
+                            && (!direct || directUnder);
                     if (!eligible) {
                         liveArmed = false;
                         liveDirectStarted = false;
@@ -384,7 +460,7 @@ final class TaskWorker {
                             } else {
                                 JSONObject resp = TaskApi.completeLiveDirectMission(l, key);
                                 if (ok(resp)) {
-                                    int reward = rewardCount(resp);
+                                    int reward = taskReward(resp);
                                     TaskLog.log("LIVE_OK", "reward=" + reward
                                             + " direct=1 key=" + TaskLog.trunc(key, 80));
                                     TaskLog.log("LIVE_DONE_RES",
@@ -528,37 +604,93 @@ final class TaskWorker {
                 }
 
                 // 7) 喝水任务附带的看视频奖励（服务器有下发时才做）。
+                //    H5 会先把当前时间线切到 drink_view_video，每 10 秒通过
+                //    /eric-online/timeline/report 上报观看时长，倒计时结束后再调
+                //    /kathy-ms/node/operate（achieve_acquire）。
                 if (snap.drinkVideo != null) {
                     RewardTasks.Mission d = snap.drinkVideo;
                     boolean eligible = (d.status.isEmpty() || "NORMAL".equals(d.status))
                             && !d.activityCode.isEmpty() && !d.missionCode.isEmpty();
                     if (!eligible) {
+                        if (drinkVideoArmed) {
+                            TaskApi.restoreWatchTimeline();
+                            TaskLog.log("DRINKVIDEO_RESTORE", "screen=watch_video reason=ineligible");
+                        }
                         drinkVideoArmed = false;
                     } else if (!drinkVideoArmed) {
-                        drinkVideoArmed = true;
-                        drinkVideoStartFg = fgMs;
-                        drinkVideoNextAt = 0L;
-                        TaskLog.log("DRINKVIDEO_WAIT", "browse=60s");
-                    } else if (now >= drinkVideoNextAt
-                            && fgMs - drinkVideoStartFg >= 61000L) {
-                        if (!Fg.isForeground()) continue;
-                        JSONObject resp = TaskApi.claimDrinkVideoMission(d);
-                        if (ok(resp)) {
-                            int reward = rewardCount(resp);
-                            TaskLog.log("DRINKVIDEO_OK", "reward=" + reward
-                                    + " raw=" + TaskLog.trunc(resp.toString(), 800));
-                            drinkVideoArmed = false;
-                            drinkVideoNextAt = now + 60000L;
-                            nextRefreshAt = Math.min(nextRefreshAt, now + 3000L);
-                        } else {
-                            TaskLog.log("DRINKVIDEO_FAIL", errText(resp));
-                            drinkVideoNextAt = now + 60000L;
-                            nextRefreshAt = Math.min(nextRefreshAt, now + 10000L);
+                        if (now >= drinkVideoNextAt) {
+                            if (!Fg.isForeground()) continue;
+                            JSONObject tl = TaskApi.enterDrinkTimeline();
+                            if (ok(tl)) {
+                                drinkVideoArmed = true;
+                                drinkVideoStartFg = fgMs;
+                                drinkVideoNeedMs = d.countdownMs > 0
+                                        ? d.countdownMs : 60000L;
+                                if (drinkVideoNeedMs < 10000L) drinkVideoNeedMs = 10000L;
+                                drinkVideoReportedMs = 0;
+                                drinkVideoNextAt = 0L;
+                                TaskLog.log("DRINKVIDEO_WAIT", "need="
+                                        + (drinkVideoNeedMs / 1000L) + "s");
+                                TaskLog.log("DRINKVIDEO_TIMELINE", "screen=drink_view_video ok");
+                            } else {
+                                TaskLog.log("DRINKVIDEO_TIMELINE_FAIL", errText(tl));
+                                drinkVideoNextAt = now + 60000L;
+                            }
+                            did = true;
+                            now = System.currentTimeMillis();
                         }
-                        did = true;
-                        now = System.currentTimeMillis();
+                    } else {
+                        long elapsedFg = fgMs - drinkVideoStartFg;
+                        int due = (int) (elapsedFg / 10000L) * 10000;
+                        while (drinkVideoReportedMs + 10000 <= due
+                                && drinkVideoReportedMs < drinkVideoNeedMs) {
+                            if (!Fg.isForeground()) break;
+                            JSONObject rep = TaskApi.reportDrinkWatch(10000L);
+                            drinkVideoReportedMs += 10000;
+                            if (ok(rep)) {
+                                TaskLog.log("DRINKVIDEO_REPORT", "ok ms="
+                                        + drinkVideoReportedMs);
+                            } else {
+                                TaskLog.log("DRINKVIDEO_REPORT_FAIL", errText(rep));
+                            }
+                            did = true;
+                            now = System.currentTimeMillis();
+                        }
+                        if (fgMs - drinkVideoStartFg >= drinkVideoNeedMs + 1000L
+                                && drinkVideoReportedMs >= drinkVideoNeedMs) {
+                            if (!Fg.isForeground()) continue;
+                            JSONObject resp = TaskApi.claimDrinkVideoMission(d);
+                            TaskApi.restoreWatchTimeline();
+                            TaskLog.log("DRINKVIDEO_RESTORE", "screen=watch_video");
+                            if (kathyAcquired(resp)) {
+                                int reward = taskReward(resp);
+                                TaskLog.log("DRINKVIDEO_OK", "reward=" + reward
+                                        + " raw=" + TaskLog.trunc(resp.toString(), 800));
+                                drinkVideoArmed = false;
+                                drinkVideoNextAt = now + 60000L;
+                                nextRefreshAt = Math.min(nextRefreshAt, now + 3000L);
+                            } else {
+                                if (ok(resp)) {
+                                    int code = TaskApi.intOf(
+                                            resp.optJSONObject("result"), "code", -1);
+                                    TaskLog.log("DRINKVIDEO_NOT_READY", "code=" + code
+                                            + " raw=" + TaskLog.trunc(resp.toString(), 700));
+                                } else {
+                                    TaskLog.log("DRINKVIDEO_FAIL", errText(resp));
+                                }
+                                drinkVideoArmed = false;
+                                drinkVideoNextAt = now + 60000L;
+                                nextRefreshAt = Math.min(nextRefreshAt, now + 10000L);
+                            }
+                            did = true;
+                            now = System.currentTimeMillis();
+                        }
                     }
                 } else {
+                    if (drinkVideoArmed) {
+                        TaskApi.restoreWatchTimeline();
+                        TaskLog.log("DRINKVIDEO_RESTORE", "screen=watch_video reason=gone");
+                    }
                     drinkVideoArmed = false;
                 }
 
@@ -641,6 +773,37 @@ final class TaskWorker {
                         } else {
                             TaskLog.log("SLEEP_ACQUIRE_FAIL", errText(resp));
                             sleepAcquireBackoff = now + 600000L;
+                        }
+                        did = true;
+                        now = System.currentTimeMillis();
+                    }
+                }
+
+                // 8.5) 每日签到活动 active_sign_7days：每天只领一次。
+                if (snap.sign != null) {
+                    RewardTasks.Mission sg = snap.sign;
+                    long dayStart = TaskApi.shanghaiDayStartMs();
+                    if ("NORMAL".equals(sg.status)
+                            && dayStart != signDoneDayStart
+                            && now >= signNextAt) {
+                        if (!Fg.isForeground()) continue;
+                        JSONObject resp = TaskApi.claimActiveSignMission(sg);
+                        if (ok(resp)) {
+                            int reward = taskReward(resp);
+                            TaskLog.log("SIGN_OK", "reward=" + reward
+                                    + " raw=" + TaskLog.trunc(resp.toString(), 1000));
+                            signDoneDayStart = dayStart;
+                            signFail = 0;
+                            TaskApi.applyNewMission(sg, resp);
+                            nextRefreshAt = Math.min(nextRefreshAt, now + 3000L);
+                        } else {
+                            signFail++;
+                            TaskLog.log("SIGN_FAIL", "try=" + signFail + " "
+                                    + errText(resp));
+                            signNextAt = now + (signFail >= 3
+                                    ? TaskConfig.SIGN_RETRY_MAX_MS
+                                    : TaskConfig.SIGN_RETRY_MIN_MS);
+                            nextRefreshAt = Math.min(nextRefreshAt, now + 10000L);
                         }
                         did = true;
                         now = System.currentTimeMillis();
