@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">拼多多金币任务助手</string>
+    <string name="app_desc">拼多多前台时自动处理看视频、商品视频、短剧、直播、喝水、睡觉等金币任务（LibXposed API 102）</string>
+</resources>

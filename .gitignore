@@ -1,0 +1,32 @@
+# Build
+build/
+out/
+*.apk
+*.idsig
+*.dex
+*.class
+
+# Signing
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+
+# Local configuration
+local.properties
+.env
+.env.*
+
+# Logs
+*.log
+*.log.txt
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
