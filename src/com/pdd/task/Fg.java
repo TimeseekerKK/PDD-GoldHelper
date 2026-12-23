@@ -29,10 +29,6 @@ final class Fg {
         }
     }
 
-    static boolean isAttached() {
-        return attached;
-    }
-
     static void onResumed(Activity a) {
         if (a == null) return;
         current = new WeakReference<>(a);

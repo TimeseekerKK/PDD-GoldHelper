@@ -1,5 +1,32 @@
 # 更新日志
 
+## v1.1.4（versionCode 6）
+
+适配：拼多多 8.34.0 / LSPosed 2.2.3 / 仅作用域 com.xunmeng.pinduoduo 主进程
+
+### 新增：每日签到自动领取（active_sign_7days / type 41180）
+
+- `TaskApi` 将 `mission_code=active_sign_7days` 或 `type=41180` 识别为 `sign` 任务，并在 `TASK_SNAPSHOT`/`DETAIL_TASKS`/`PROMPT_TASKS` 中输出 `sign=` 状态。
+- 调用 `POST /api/willy-ms/lucky-cat/operate_v2`，请求体为 `page_from=909`、`front_end_type=h5`、`tab_id=1`、`activity_code=lucky_cat`、`mission_code=active_sign_7days`、`pet_id=1`、`request_ext={}`（不带 `operate_type`）。
+- 仅当 `status=NORMAL`、当天尚未领取且不在退避期时执行；成功后记录当天日期避免重复领取，失败按 5 分钟退避，连续 3 次失败后按 30 分钟退避。
+- 仅在前台发请求，不点击、不切页、不扫描视图、不静音。
+- 新增日志：`SIGN_REQ`、`SIGN_OK`、`SIGN_FAIL`。
+
+## v1.1.3（versionCode 5）
+
+适配：拼多多 8.34.0 / LSPosed 2.2.2 / 仅作用域 com.xunmeng.pinduoduo 主进程
+
+### 修复与改进
+
+1. 喝水视频 `drink_view_video` 改走时间线上报
+   - 仅调用 `/api/kathy-ms/node/operate` 时，接口返回 `result.code=200000407`（未就绪），奖励不到账。
+   - 按 H5 流程调整为：`/api/eric-online/timeline/change_activity` 切到 `drink_view_video` → 每 10 秒调用 `/api/eric-online/timeline/report` 上报观看时长 → 达到 `count_down_ms` 后调用 `/api/kathy-ms/node/operate` → 最后切回 `watch_video` 时间线。
+   - 仅当 `result.code` 为 `1000000` 或 `200000403` 时记为成功，`200000407` 记为 `DRINKVIDEO_NOT_READY` 并在下一轮重试。
+   - 新增日志：`DRINKVIDEO_TIMELINE`、`DRINKVIDEO_REPORT`、`DRINKVIDEO_RESTORE`、`DRINKVIDEO_NOT_READY`。
+2. 看直播重复执行保护：按 `upper_limit` 与 `acquire`/`achieve` 次数判断已完成，不再重复 `start`。
+3. 商品视频完成等待缓冲：将 `complete` 前的前台等待时间从 `browse_seconds+1` 秒调整为 `browse_seconds+5` 秒，减少边界上的 `500000004` 失败。
+4. 睡觉奖励：`status=3` 时的 `acquire` 已独立于 `joined` 判断，待可领取状态出现时自动调用 `/api/victor/sleep/acquire`。
+
 ## v1.1.2（versionCode 4）
 
 适配：拼多多 8.34.0 / LSPosed 2.2.2 / 仅作用域 com.xunmeng.pinduoduo 主进程
@@ -53,7 +80,7 @@
 - 安装 v1.1.2 覆盖旧版模块，重启拼多多（或重启手机）使模块重新加载。
 - 仅在拼多多处于前台时运行；不跳页面、不点击、不扫描控件、不静音。
 - 保持拼多多前台 3～5 分钟，直播/喝水视频各需要累计 60 秒前台时间。
-- 日志：Download/DSH-Go/pddcoin-task-export.log（系统可能自动编号为 .log.txt）。
+- 日志：Download/PDD-GoldHelper/pddcoin-task-export.log（系统可能自动编号为 .log.txt）。
 
 ### 重点排查日志
 

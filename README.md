@@ -64,7 +64,7 @@ LibXposed API 102 模块，包名 `com.pdd.task`，作用域 `com.xunmeng.pinduo
 
 ## 日志
 
-tag `PDDCoinTask`，自动导出到 `Download/DSH-Go/pddcoin-task-export.log`（MediaStore，可能被系统命名成 `.log.txt`）。
+tag `PDDCoinTask`，自动导出到 `Download/PDD-GoldHelper/pddcoin-task-export.log`（MediaStore，可能被系统命名成 `.log.txt`）。
 内部文件：`/data/data/com.xunmeng.pinduoduo/files/pddcoin-task.log`。
 
 关键日志：`TASK_SNAPSHOT`、`DETAIL_TASKS`、`DETAIL_TASK_LIST`、`SLEEP_STATE`、
@@ -79,8 +79,24 @@ DRINKVIDEO_OK/DRINKVIDEO_NOT_READY/DRINKVIDEO_FAIL`、
 
 ## 构建
 
+在 Linux 或 WSL 下使用 JDK 17、Python 3 和 Android SDK。安装 Android 35 平台，将 Build Tools 中的 `aapt`、`zipalign` 和 `apksigner` 加入 `PATH`。从 LibXposed API 102 的 AAR 中解压出 `classes.jar`。
+
+在仓库根目录执行以下命令，路径按本机实际位置填写。
+
 ```sh
-cd pddtask
+export ANDROID_HOME="$HOME/Android/Sdk"
+export LIBXPOSED_JAR="$HOME/libxposed/classes.jar"
+export D8="$ANDROID_HOME/build-tools/35.0.0/lib/d8.jar"
 sh build.sh
 # build/pdd-coin-task-v1.1.4.apk
 ```
+
+`D8` 也可指向独立的 R8 JAR。默认使用 `$ANDROID_HOME/platforms/android-35/android.jar`，可通过 `ANDROID_JAR` 覆盖。若资源打包需要单独的平台文件，可将 `AAPT_JAR` 指向 Android 33 的 `android.jar`，脚本也会将它用作 D8 的平台库。
+
+### 签名
+
+默认生成或复用 `build/pddtask.keystore`，使用公开的调试密码，仅供本地测试。正式构建请通过环境变量传入已有的 `KEYSTORE` 路径、`KEY_ALIAS` 和 `STORE_PASSWORD`。私钥密码与密钥库密码不同时，另设 `KEY_PASSWORD`。脚本签名后会运行 `apksigner verify`。
+
+覆盖安装需要沿用原签名密钥。请单独备份密钥，勿将密钥和密码提交到仓库。
+
+版本修复记录见 [CHANGELOG.md](CHANGELOG.md)。

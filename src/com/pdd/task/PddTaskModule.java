@@ -2,7 +2,6 @@ package com.pdd.task;
 
 import android.app.Activity;
 import android.app.Application;
-import android.util.Log;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -18,18 +17,15 @@ import io.github.libxposed.api.XposedModuleInterface;
  * starts Activities, scans views, injects touches or changes audio.
  */
 public class PddTaskModule extends XposedModule {
-    private static final String TAG = "PDDCoinTask";
     private static final String MAIN_FRAME =
             "com.xunmeng.pinduoduo.ui.activity.MainFrameActivity";
 
-    private static volatile PddTaskModule self;
     private String processName = "";
     private ClassLoader appCl;
     private boolean installed;
 
     @Override
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
-        self = this;
         TaskLog.setModule(this);
         processName = param == null ? "" : String.valueOf(param.getProcessName());
         TaskLog.log("MODULE", "loaded process=" + processName);
@@ -44,7 +40,6 @@ public class PddTaskModule extends XposedModule {
         }
         if (installed) return;
         installed = true;
-        self = this;
         TaskLog.setModule(this);
         appCl = param.getClassLoader();
         TaskApi.init(appCl);
@@ -144,14 +139,5 @@ public class PddTaskModule extends XposedModule {
             }
         }
         TaskLog.log("HOOK", "MainFrameActivity constructors=" + n);
-    }
-
-    static void logi(String msg) {
-        PddTaskModule m = self;
-        if (m == null) return;
-        try {
-            m.log(Log.INFO, TAG, TaskLog.trunc(msg, 1800));
-        } catch (Throwable ignored) {
-        }
     }
 }

@@ -18,13 +18,16 @@ import java.io.Writer;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** Local log plus an auto-exported copy under Download/DSH-Go. */
+/** Local log plus an auto-exported copy under Download/PDD-GoldHelper. */
 final class TaskLog {
     private static final long MAX_FILE = 8L * 1024L * 1024L;
     private static final int MAX_LINE = 3000;
     private static final Object LOCK = new Object();
-    private static final String[] DROP_PREFIX = {};
+    private static final Pattern LIVE_KEY_FIELD = Pattern.compile(
+            "(\"(?:mission_unique_key|missionUniqueKey|unique_key|uniqueKey)\"\\s*:\\s*\")([^\"]*)(\")");
 
     private static PddTaskModule module;
     private static Application app;
@@ -79,7 +82,7 @@ final class TaskLog {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "pddcoin-task-export.log");
                 cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/DSH-Go");
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/PDD-GoldHelper");
                 uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 exportUri = uri;
             }
@@ -134,6 +137,29 @@ final class TaskLog {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    static String maskLiveKey(String key) {
+        if (key == null || key.isEmpty()) return "";
+        int sep = key.indexOf(':');
+        String head = sep >= 0 ? key.substring(0, sep) : key;
+        String tail = sep >= 0 ? key.substring(sep) : "";
+        String masked = head.length() <= 4
+                ? "****"
+                : head.substring(0, 2) + "***" + head.substring(head.length() - 2);
+        return masked + tail;
+    }
+
+    static String redactLiveText(String text) {
+        if (text == null || text.isEmpty()) return text;
+        Matcher m = LIVE_KEY_FIELD.matcher(text);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String replacement = m.group(1) + maskLiveKey(m.group(2)) + m.group(3);
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     static String trunc(String s, int max) {

@@ -44,15 +44,10 @@ final class TaskConfig {
             "https://api.pinduoduo.com/api/victor/sleep/acquire";
 
     // Foreground worker timings.
-    static final long FOREGROUND_POLL_MS = 1000L;
     static final long DRAW_PERIOD_MS = 5200L;
     static final long OPERATE_GAP_MS = 6500L;
-    static final long MISSION_REFRESH_MS = 120000L;
     static final long TASK_REFRESH_MS = 60000L;
     static final long FEED_REFRESH_MS = 600000L;
-    static final long BALANCE_REFRESH_MS = 30000L;
-    static final long BACKOFF_MIN_MS = 5000L;
-    static final long BACKOFF_MAX_MS = 300000L;
     static final long SIGN_RETRY_MIN_MS = 300000L;
     static final long SIGN_RETRY_MAX_MS = 1800000L;
 }

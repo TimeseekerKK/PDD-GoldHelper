@@ -22,17 +22,10 @@ final class RewardTasks {
         int curStep;
         int totalStep;
         int perVideoSec = 5;
-        int rewardType;
         long nextTimeMs;
         long countdownMs;
         long countDownAtMs;
         boolean hasCountDown;
-
-        int watchTimesLeft() {
-            if (count <= 0 || upperLimit <= 0) return 0;
-            int total = Math.max(1, upperLimit / count);
-            return Math.max(0, total - Math.max(acquireTimes, achieveTimes));
-        }
     }
 
     static final class SleepItem {
@@ -80,7 +73,6 @@ final class RewardTasks {
 
     static final class Snapshot {
         Mission watch;
-        Mission watchFromPrompt;
         Mission goods;
         Mission drama;
         Mission live;
@@ -108,7 +100,6 @@ final class RewardTasks {
             c.curStep = m.curStep;
             c.totalStep = m.totalStep;
             c.perVideoSec = m.perVideoSec;
-            c.rewardType = m.rewardType;
             c.nextTimeMs = m.nextTimeMs;
             c.countdownMs = m.countdownMs;
             c.countDownAtMs = m.countDownAtMs;

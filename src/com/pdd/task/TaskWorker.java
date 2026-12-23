@@ -134,10 +134,6 @@ final class TaskWorker {
         return next;
     }
 
-    private static String nowState(long fgMs, long now) {
-        return "fg=" + (fgMs / 1000L) + "s now=" + now;
-    }
-
     private static void loop() {
         List<String> feeds = new ArrayList<>();
         List<String> shows = new ArrayList<>();
@@ -440,7 +436,8 @@ final class TaskWorker {
                                     TaskLog.log("LIVE_START", "mission=" + l.missionCode
                                             + " browse=" + browse + "s key=" + src);
                                     TaskLog.log("LIVE_START_RES",
-                                            TaskLog.trunc(resp.toString(), 1200));
+                                            TaskLog.trunc(
+                                                    TaskLog.redactLiveText(resp.toString()), 1200));
                                 } else {
                                     TaskLog.log("LIVE_START_FAIL", errText(resp));
                                     liveDirectNextAt = now + 60000L;
@@ -462,9 +459,11 @@ final class TaskWorker {
                                 if (ok(resp)) {
                                     int reward = taskReward(resp);
                                     TaskLog.log("LIVE_OK", "reward=" + reward
-                                            + " direct=1 key=" + TaskLog.trunc(key, 80));
+                                            + " direct=1 key="
+                                            + TaskLog.trunc(TaskLog.maskLiveKey(key), 80));
                                     TaskLog.log("LIVE_DONE_RES",
-                                            TaskLog.trunc(resp.toString(), 1000));
+                                            TaskLog.trunc(
+                                                    TaskLog.redactLiveText(resp.toString()), 1000));
                                     liveDirectStarted = false;
                                     liveDirectFail = 0;
                                     liveDirectNextAt = now + 600000L;

@@ -755,12 +755,6 @@ final class TaskApi {
         }
         if (n != Integer.MIN_VALUE && n > 0) m.perVideoSec = n;
 
-        n = pickInt(o, "reward_type", "rewardType");
-        if (n == Integer.MIN_VALUE && ext != null) {
-            n = pickInt(ext, "reward_type", "rewardType");
-        }
-        if (n != Integer.MIN_VALUE) m.rewardType = n;
-
         v = pickStr(o, "request_sn", "requestSn", "cur_request_sn", "curRequestSn");
         if (v.isEmpty() && ext != null) {
             v = pickStr(ext, "request_sn", "requestSn", "cur_request_sn", "curRequestSn");
@@ -1028,7 +1022,8 @@ final class TaskApi {
             req.put("mission_unique_key", uniqueKey);
             req.put("channel_id", mc);
             req.put("page_from", "60252");
-            TaskLog.log("LIVE_DONE_REQ", TaskLog.trunc(req.toString(), 500));
+            TaskLog.log("LIVE_DONE_REQ",
+                    TaskLog.trunc(TaskLog.redactLiveText(req.toString()), 500));
             return post("LIVE_DONE_HTTP", TaskConfig.MAC_MISSION_COMPLETE_SINGLE, req);
         } catch (Throwable t) {
             TaskLog.log("LIVE_DONE_ERR", String.valueOf(t));
